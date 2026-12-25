@@ -39,7 +39,7 @@ canvas{display:block;outline:0}
   const fail = e => { msg.textContent = 'No se ha podido abrir el juego en este navegador. ' + (e && e.message || e); };
   const missing = Engine.getMissingFeatures({ threads: false });
   if (missing.length) fail(missing.join(', '));
-  else new Engine({ args: [], canvas: document.getElementById('canvas'), canvasResizePolicy: 2, executable: 'index', focusCanvas: true, gdextensionLibs: [], fileSizes: { 'index.pck': 6037860, 'index.wasm': 39513091 } })
+  else new Engine({ args: [], canvas: document.getElementById('canvas'), canvasResizePolicy: 2, executable: 'index', focusCanvas: true, gdextensionLibs: [], fileSizes: { 'index.pck': 6041252, 'index.wasm': 39513091 } })
     .startGame({ onProgress: (a, b) => { if (b) bar.style.width = 100 * a / b + '%'; } })
     .then(() => load.remove(), fail);
 }

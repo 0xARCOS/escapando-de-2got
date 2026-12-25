@@ -70,9 +70,9 @@ func run() -> void:
 	m.r.c = l.home - Vector2(l.dir) * 1.2
 	await wait(0.2)
 	await shot("13hidden")
-	m.map_on = true
+	m._map_open()
 	await shot("14map")
-	m.map_on = false
+	m._map_close()
 	m.r.hidden = -1
 	look(Vector2(Rules.mid(1), 20), Rules.center(Vector2i(1, 1)), 0.0)
 	m.r.c = Rules.center(Vector2i(1, 4))

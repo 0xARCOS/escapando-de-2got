@@ -39,7 +39,7 @@ Con el programa de Godot en la variable `GODOT`:
 GODOT=/ruta/a/godot ./sim.sh 24
 ```
 
-Simula partidas de todas las noches y dice cuántas se ganan. `tests/touch.gd` prueba los controles táctiles, y `tests/end_a.gd` y `tests/end_b.gd`, los dos finales.
+Simula partidas de todas las noches y dice cuántas se ganan. `tests/touch.gd` y `tests/perf.gd` prueban los controles táctiles, el mapa y lo que cuesta dibujar; `tests/end_a.gd` y `tests/end_b.gd`, los dos finales.
 
 ## Créditos
 

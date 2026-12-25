@@ -36,7 +36,11 @@ var kick := 0.0
 var lamp_on := true
 var lean := 0.0
 var danger := 0.0
-var map_on := false
+var press := {} ## dedos que han empezado sobre un botón
+var slip := Vector2.ZERO ## lo que tapan la cámara y las esquinas: izquierda y derecha
+var level := 0 ## 0 todo, 1 sin sombras, 2 lo mínimo
+var slow_t := 0.0
+var slow_n := 0
 var no_drag := false
 var cut := 0.0
 var stage := 0
@@ -89,6 +93,8 @@ func _ready() -> void:
 	_build_ui()
 	_apply()
 	title()
+	resized.connect(_fit)
+	_fit()
 
 # --- Partida guardada ---
 func _load() -> void:
@@ -182,13 +188,6 @@ func _build_ui() -> void:
 	pads.draw.connect(_draw_pads.bind(pads))
 	hud.add_child(pads)
 	ui.pads = pads
-	var chart := Control.new()
-	chart.set_anchors_preset(PRESET_FULL_RECT)
-	chart.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	chart.z_index = 5
-	chart.draw.connect(func(): if map_on: _draw_map(chart))
-	hud.add_child(chart)
-	ui.chart = chart
 	var p := _button("Pausa", pause)
 	p.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT)
 	p.offset_left = -98
@@ -223,13 +222,29 @@ func _build_ui() -> void:
 	job.add_theme_constant_override("outline_size", 5)
 	hud.add_child(job)
 	ui.job = job
-	var mb := _button("Mapa", func(): map_on = not map_on)
+	var mb := _button("Mapa", _map_open)
 	mb.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT)
 	mb.offset_left = -190
 	mb.offset_right = -106
 	mb.offset_top = 12
 	mb.offset_bottom = 60
 	hud.add_child(mb)
+	ui.tops = [p, mb]
+	# Mapa: el juego se detiene. Se cierra con el botón, tocando en cualquier sitio o con Atrás.
+	var plan := Control.new()
+	plan.set_anchors_preset(PRESET_FULL_RECT)
+	plan.visible = false
+	plan.draw.connect(func(): _draw_map(plan))
+	plan.gui_input.connect(func(q): if q is InputEventMouseButton and q.pressed: _map_close())
+	add_child(plan)
+	ui.map = plan
+	var shut := _button("Cerrar", _map_close, true)
+	shut.set_anchors_and_offsets_preset(PRESET_CENTER_RIGHT)
+	shut.add_theme_font_size_override("font_size", 19)
+	plan.add_child(shut)
+	ui.shut = shut
+	ui.plan_job = _label("", 18, body)
+	plan.add_child(ui.plan_job)
 	var black := ColorRect.new()
 	black.color = Color.BLACK
 	black.set_anchors_preset(PRESET_FULL_RECT)
@@ -325,12 +340,64 @@ func _build_ui() -> void:
 	_row(s, [_button("Seguir", resume, true), ui.quit])
 
 func _show(id: String) -> void:
-	for k in ["home", "nights", "note", "end", "pause"]: ui[k].visible = k == id
+	for k in ["home", "nights", "note", "end", "pause", "map"]: ui[k].visible = k == id
 	ui.hud.visible = id == ""
 
-func _use_at() -> Vector2: return Vector2(size.x - 84, size.y - 84)
-func _lamp_at() -> Vector2: return Vector2(size.x - 186, size.y - 56)
-func _stick_at() -> Vector2: return origin if touches.values().has("stick") else Vector2(104, size.y - 100)
+func _use_at() -> Vector2: return Vector2(size.x - 84 - slip.y, size.y - 84)
+func _lamp_at() -> Vector2: return Vector2(size.x - 186 - slip.y, size.y - 56)
+func _stick_at() -> Vector2: return origin if touches.values().has("stick") else Vector2(104 + slip.x, size.y - 100)
+
+## Aparta los mandos de la cámara y de las esquinas redondeadas del móvil.
+func _fit() -> void:
+	slip = Vector2.ZERO
+	if OS.has_feature("mobile"):
+		var safe := DisplayServer.get_display_safe_area()
+		var win := DisplayServer.window_get_size()
+		if win.x > 0 and safe.size.x > 0:
+			var k := size.x / win.x
+			slip = Vector2(maxf(0.0, safe.position.x), maxf(0.0, win.x - safe.end.x)).min(Vector2.ONE * win.x * 0.1) * k
+	for i in 2:
+		ui.tops[i].offset_right = -14 - i * 98 - slip.y
+		ui.tops[i].offset_left = ui.tops[i].offset_right - 90
+	ui.job.offset_left = 18 + slip.x
+	ui.job.offset_right = 300 + slip.x
+	var side: float = (size.x - _plan_size()) / 2 - 22
+	ui.shut.offset_right = -14 - slip.y
+	ui.shut.offset_left = -14 - slip.y - clampf(side - 14 - slip.y, 90.0, 160.0)
+	ui.shut.offset_top = -40
+	ui.shut.offset_bottom = 40
+	ui.plan_job.position = Vector2(18 + slip.x, 16)
+	ui.plan_job.size = Vector2(side - slip.x - 12, 200)
+
+func _plan_size() -> float: return minf(size.y - 32.0, size.x - 270.0 - slip.x - slip.y)
+
+func _map_open() -> void:
+	if mode != "play": return
+	mode = "map"
+	_drop()
+	_free_mouse()
+	snd.stop()
+	ui.plan_job.text = _job_text() + "\n\nLa flecha azul eres tú"
+	_show("map")
+	ui.map.queue_redraw()
+
+func _map_close() -> void:
+	if mode != "map": return
+	mode = "play"
+	_drop()
+	snd.start()
+	_grab_mouse()
+	_show("")
+
+## Botón que hay bajo el dedo, si se ve y se puede pulsar.
+func _button_at(p: Vector2, n: Node = self) -> Button:
+	for c in n.get_children():
+		if c is SubViewportContainer or (c is CanvasItem and not c.visible): continue
+		if c is Button and not c.disabled and c.get_global_rect().grow(8).has_point(p): return c
+		var q := _button_at(p, c)
+		if q: return q
+	return null
+
 
 ## Qué hace ahora mismo el botón de acción.
 func _verb() -> String:
@@ -369,8 +436,9 @@ func _draw_pads(c: Control) -> void:
 
 func _draw_map(c: Control) -> void:
 	var n: int = 6 * r.cfg.size + 3
-	var k := (size.y - 36.0) / n
-	var o := Vector2((size.x - n * k) / 2, 18)
+	c.draw_rect(Rect2(Vector2.ZERO, size), Color("0b0b0a"))
+	var k := _plan_size() / n
+	var o := (size - Vector2.ONE * n * k) / 2
 	c.draw_rect(Rect2(o - Vector2(10, 10), Vector2(n * k + 20, n * k + 20)), Color("d8cba6"))
 	for y in n:
 		for x in n:
@@ -381,7 +449,7 @@ func _draw_map(c: Control) -> void:
 		var q: Dictionary = r.rooms[i]
 		var a := o + (Vector2(q.at) + Vector2(0.5, 0.5)) * k
 		var hot: bool = g.rooms.has(q.name)
-		if hot: c.draw_rect(Rect2(a - Vector2(1.5, 1.5) * k, Vector2(3, 3) * k), Color(RED, 0.28 + 0.14 * sin(clock * 5.0)))
+		if hot: c.draw_rect(Rect2(a - Vector2(1.5, 1.5) * k, Vector2(3, 3) * k), Color(RED, 0.4))
 		c.draw_string(body, a + Vector2(-2.6 * k, 5), q.name, HORIZONTAL_ALIGNMENT_CENTER, 5.2 * k, 13 if n > 16 else 16, Color("7a120c") if hot else Color("2b261b"))
 	if r.lock_room >= 0 and not r.opened: c.draw_rect(Rect2(o + Vector2(r.lock) * k, Vector2(k, k)), RED)
 	var up := o + Vector2(1.5, 0.5) * k
@@ -480,7 +548,6 @@ func _reset() -> void:
 	face = 0.0
 	danger = 0.0
 	lean = 0.0
-	map_on = false
 	lamp_on = true
 	said = {}
 	tips = []
@@ -519,6 +586,8 @@ func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_WINDOW_FOCUS_OUT] and mode == "play": pause()
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		if mode == "play": pause()
+		elif mode == "map": _map_close()
+		elif mode == "note": _note_close()
 		elif mode == "pause": resume()
 		elif mode == "home": get_tree().quit()
 		elif mode in ["nights", "end"]: title()
@@ -566,17 +635,29 @@ func _turn(d: Vector2, k: float) -> void:
 		pitch = clampf(pitch, -0.35, 0.35)
 
 func _input(e: InputEvent) -> void:
-	if e is InputEventScreenTouch: is_touch = true
+	if e is InputEventScreenTouch:
+		is_touch = true
+		# Un dedo que empieza sobre un botón no mueve la cámara ni la palanca.
+		if e.pressed and _button_at(e.position):
+			press[e.index] = true
+			return
+		if not e.pressed and press.erase(e.index): return
+		if e.pressed and mode == "map":
+			_map_close()
+			return
 	if e.is_action_pressed("ui_cancel"):
 		if mode == "play": pause()
+		elif mode == "map": _map_close()
 		elif mode == "pause": resume()
+		return
+	if mode == "map" and e is InputEventKey and e.pressed and not e.echo and e.physical_keycode in [KEY_M, KEY_TAB]:
+		_map_close()
 		return
 	if mode != "play": return
 	if e is InputEventScreenTouch:
 		if not e.pressed:
 			if touches.get(e.index) == "stick": stick = Vector2.ZERO
 			touches.erase(e.index)
-		elif e.position.x > size.x - 200 and e.position.y < 70: pass
 		elif e.position.distance_to(_lamp_at()) < 42:
 			lamp_on = not lamp_on
 			touches[e.index] = "look"
@@ -607,7 +688,7 @@ func _input(e: InputEvent) -> void:
 	elif e is InputEventKey and e.pressed and not e.echo:
 		match e.physical_keycode:
 			KEY_F: lamp_on = not lamp_on
-			KEY_M, KEY_TAB: map_on = not map_on
+			KEY_M, KEY_TAB: _map_open()
 
 func _side(at: Vector2) -> String:
 	var d := (at - r.p).normalized()
@@ -616,8 +697,9 @@ func _side(at: Vector2) -> String:
 
 # --- Bucle ---
 func _process(dt: float) -> void:
+	if mode == "play": _watch(dt)
 	dt = minf(dt, 0.05)
-	if mode in ["pause", "note", "end"]: return
+	if mode in ["pause", "note", "end", "map"]: return
 	clock += dt
 	say_t -= dt
 	cap_t -= dt
@@ -634,7 +716,22 @@ func _process(dt: float) -> void:
 	post.set_shader_parameter("seed", 0.0 if save.calm else randf())
 	post.set_shader_parameter("danger", danger)
 	ui.pads.queue_redraw()
-	ui.chart.queue_redraw()
+
+## Si el móvil no llega a unos 40 fotogramas por segundo, quita lo que más cuesta.
+func _watch(dt: float) -> void:
+	if dt > 0.25: return
+	slow_t += dt
+	slow_n += 1
+	if slow_t < 2.5: return
+	if slow_n / slow_t < 40.0 and level < 2:
+		level += 1
+		_quality()
+	slow_t = 0.0
+	slow_n = 0
+
+func _quality() -> void:
+	world.quality(level)
+	view.get_parent().stretch_shrink = 3 if level == 2 else 2
 
 func _home(_dt: float) -> void:
 	var u := fmod(clock, 7.0)
@@ -701,7 +798,6 @@ func _event(e: String) -> void:
 		"hide":
 			snd.play("locker")
 			buzz(30)
-			map_on = false
 			var u: Vector2i = -r.lockers[r.hidden].dir
 			yaw = atan2(u.x, u.y)
 			pitch = 0.0

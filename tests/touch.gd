@@ -44,9 +44,9 @@ func run() -> void:
 	await tap(3, m._lamp_at())
 	print("luz encendida ", m.r.light)
 	await tap(3, Vector2(m.size.x - 148, 36))
-	print("mapa ", m.map_on)
-	await tap(3, Vector2(m.size.x - 148, 36))
-	print("mapa cerrado ", not m.map_on)
+	print("mapa ", m.mode == "map")
+	await tap(3, Vector2(m.size.x - 80, m.size.y / 2))
+	print("mapa cerrado ", m.mode == "play")
 	var l = m.r.lockers[0]
 	m.r.p = l.home
 	m.yaw = atan2((l.p - l.home).x, (l.p - l.home).y)

@@ -28,6 +28,7 @@ var dust := CPUParticles3D.new()
 var sparks := CPUParticles3D.new()
 var breath := CPUParticles3D.new()
 var font: Font = load("res://assets/SairaStencilOne-Regular.ttf")
+var bulb_max := 3
 var spark := false ## acaba de saltar un chispazo cerca
 var _clock := 0.0
 var _sway := Vector2.ZERO
@@ -188,6 +189,26 @@ func _ready() -> void:
 func _plane(m: Material, y: float, rx: float) -> void:
 	_quad(Vector2(N * T, N * T), m, Vector3(N * T / 2, y, N * T / 2), Vector3(rx, 0, 0), self)
 
+## Muchas piezas planas iguales en una sola llamada de dibujo.
+func _many(list: Array[Transform3D], size: Vector2, m: Material) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	var b := QuadMesh.new()
+	b.size = size
+	mm.mesh = b
+	mm.instance_count = list.size()
+	for i in list.size(): mm.set_instance_transform(i, list[i])
+	var q := MultiMeshInstance3D.new()
+	q.multimesh = mm
+	q.material_override = m
+	q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	level.add_child(q)
+
+func quality(q: int) -> void:
+	flash.shadow_enabled = q == 0
+	bulb_max = 1 if q == 2 else 3
+	dust.amount = [46, 24, 8][q]
+
 func _puffs(q: CPUParticles3D, n: int, life: float, size: float, color: Color) -> void:
 	q.amount = n
 	q.lifetime = life
@@ -240,6 +261,7 @@ func _sign(text: String, size: int, color: Color, pos: Vector3, ry: float, paren
 	l.outline_size = 0
 	l.position = pos
 	l.rotation.y = ry
+	l.visibility_range_end = 14
 	parent.add_child(l)
 
 func _pilot(color: Color, pos: Vector3, parent: Node, size := 0.05) -> MeshInstance3D:
@@ -317,6 +339,8 @@ func load_level(rules: Rules) -> void:
 	var w: Array = []
 	var line: Array[Transform3D] = []
 	var rail: Array[Transform3D] = []
+	var papers: Array[Transform3D] = []
+	var blood: Array[Transform3D] = []
 	for y in N:
 		for x in N:
 			var q := Vector2i(x, y)
@@ -333,10 +357,10 @@ func load_level(rules: Rules) -> void:
 				line.append(Transform3D(Basis(Vector3.UP, PI / 2 if x % 6 == 1 else 0.0), at(Rules.center(q))))
 			var cross := x % 6 == 1 and y % 6 == 1
 			if cross or (not zone.has(q) and (x % 6 == 4 or y % 6 == 4)) or zone.get(q, "") != "" and x % 6 == 4 and y % 6 == 4: _lamp(q, zone.get(q, ""), rng)
-			if rng.randf() < 0.3: _quad(Vector2(0.21, 0.3), mat({ "albedo_color": Color("b7ae94"), "cull_mode": BaseMaterial3D.CULL_DISABLED }), Vector3(Rules.mid(x) + rng.randf_range(-0.9, 0.9), 0.012, Rules.mid(y) + rng.randf_range(-0.9, 0.9)), Vector3(-PI / 2, rng.randf() * 6.0, 0), level)
-			if rng.randf() < 0.09:
-				var k := rng.randf_range(0.7, 2.0)
-				_quad(Vector2(k, k), mat({ "albedo_texture": load("res://assets/blood.png"), "transparency": BaseMaterial3D.TRANSPARENCY_ALPHA, "roughness": 0.25 }), Vector3(Rules.mid(x), 0.01, Rules.mid(y)), Vector3(-PI / 2, rng.randf() * 6.0, 0), level)
+			if rng.randf() < 0.3: papers.append(Transform3D(Basis.from_euler(Vector3(-PI / 2, rng.randf() * 6.0, 0)), Vector3(Rules.mid(x) + rng.randf_range(-0.9, 0.9), 0.012, Rules.mid(y) + rng.randf_range(-0.9, 0.9))))
+			if rng.randf() < 0.09: blood.append(Transform3D(Basis.from_euler(Vector3(-PI / 2, rng.randf() * 6.0, 0)) * Basis.from_scale(Vector3.ONE * rng.randf_range(0.7, 2.0)), Vector3(Rules.mid(x), 0.01, Rules.mid(y))))
+	_many(papers, Vector2(0.21, 0.3), mat({ "albedo_color": Color("b7ae94"), "cull_mode": BaseMaterial3D.CULL_DISABLED }))
+	_many(blood, Vector2.ONE, mat({ "albedo_texture": load("res://assets/blood.png"), "transparency": BaseMaterial3D.TRANSPARENCY_ALPHA, "roughness": 0.25 }))
 	walls.multimesh.instance_count = 0
 	walls.multimesh.instance_count = w.size()
 	for i in w.size():
@@ -476,8 +500,8 @@ func _bulbs() -> void:
 		if e > 0.0: on.append([q.p.distance_to(r.p), q, e])
 	on.sort_custom(func(a, b): return a[0] < b[0])
 	for i in 3:
-		bulbs[i].visible = i < on.size()
-		if i >= on.size(): continue
+		bulbs[i].visible = i < mini(bulb_max, on.size())
+		if not bulbs[i].visible: continue
 		bulbs[i].position = at(on[i][1].p, H - 0.45)
 		bulbs[i].light_color = Color("ffe9c4") * on[i][1].tint.lerp(Color.WHITE, 0.6)
 		bulbs[i].light_energy = 1.15 * on[i][2] * clampf((13.0 - on[i][0]) / 4.0, 0.0, 1.0)
