@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Escapando de 2got</title>
+<meta name="claude:search" content="Juego de terror en primera persona para móvil y ordenador. Completa la misión de cada noche en un hospital mientras 2got te busca: te ve, te oye correr y hay que esconderse en taquillas. Mapa, cinco noches, notas ocultas, dos finales y modo sin fin. 3D pixelado.">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<link rel="icon" href="icon.png">
+<style>
+html,body{margin:0;height:100%;background:#060707;color:#efe6d0;overflow:hidden;touch-action:none;font:17px/1.5 system-ui,sans-serif}
+canvas{display:block;outline:0}
+#load,#turn{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;padding:24px;text-align:center;background:#060707}
+#load img{width:148px;border-radius:26px}
+#bar{width:220px;height:6px;background:#2a2a28}
+#bar i{display:block;height:100%;width:0;background:#c8281e}
+#turn{display:none}
+@media(orientation:portrait) and (max-width:700px){#turn{display:grid}}
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div id="load"><img src="icon.png" alt=""><div id="bar"><i></i></div><div id="msg">Cargando…</div></div>
+<div id="turn">Gira el móvil: se juega en horizontal.</div>
+<script src="index.js"></script>
+<script>
+{
+  // El motor va comprimido y se descomprime al llegar.
+  const get = window.fetch;
+  window.fetch = async (url, opt) => {
+    if (!String(url.url || url).split('?')[0].endsWith('index.wasm')) return get(url, opt);
+    const r = await get('index.wasm.gz');
+    if (!r.ok) return r;
+    const packed = new Uint8Array(await r.arrayBuffer());
+    const raw = packed[0] === 0x1f && packed[1] === 0x8b;
+    const body = new Response(packed).body;
+    return new Response(raw ? body.pipeThrough(new DecompressionStream('gzip')) : body, { headers: { 'Content-Type': 'application/wasm' } });
+  };
+  const load = document.getElementById('load'), msg = document.getElementById('msg'), bar = document.querySelector('#bar i');
+  const fail = e => { msg.textContent = 'No se ha podido abrir el juego en este navegador. ' + (e && e.message || e); };
+  const missing = Engine.getMissingFeatures({ threads: false });
+  if (missing.length) fail(missing.join(', '));
+  else new Engine({ args: [], canvas: document.getElementById('canvas'), canvasResizePolicy: 2, executable: 'index', focusCanvas: true, gdextensionLibs: [], fileSizes: { 'index.pck': 6037860, 'index.wasm': 39513091 } })
+    .startGame({ onProgress: (a, b) => { if (b) bar.style.width = 100 * a / b + '%'; } })
+    .then(() => load.remove(), fail);
+}
+</script>
+</body>
+</html>
