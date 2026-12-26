@@ -1,5 +1,7 @@
 # Escapando de 2got
 
+**[Descargar para Android o jugar en el navegador](https://2got.netlify.app)**
+
 Juego de terror en primera persona para Android y navegador, hecho con Godot 4.7.
 
 Trabajas de noche en un hospital cerrado. Cada turno tiene una misión y un ascensor para salir. 2got patrulla los pasillos: te ve, te oye correr y te busca.
@@ -29,6 +31,7 @@ Abre `project.godot` con Godot 4.7.1 y pulsa F5.
 - `world.gd`, `furniture.gd`, `creature.gd`, `post.gdshader`: imagen
 - `sound.gd`, `snd.py`, `snd2.py`: sonido
 - `main.gd`: menús, controles, escenas y partida guardada
+- `descargas/`: APK y archivos que usa la página de descargas
 - `web/index.html`: página que carga la versión web; espera el motor comprimido (`gzip -9 index.wasm`)
 
 ## Pruebas

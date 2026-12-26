@@ -7,3 +7,4 @@ export_credentials.cfg
 *.aab
 *.idsig
 override.cfg
+!descargas/*.apk
