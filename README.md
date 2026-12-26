@@ -31,7 +31,7 @@ Abre `project.godot` con Godot 4.7.1 y pulsa F5.
 - `world.gd`, `furniture.gd`, `creature.gd`, `post.gdshader`: imagen
 - `sound.gd`, `snd.py`, `snd2.py`: sonido
 - `main.gd`: menús, controles, escenas y partida guardada
-- `descargas/`: APK y archivos que usa la página de descargas
+- `descargas/`: APK y archivos que usa la página de descargas (también los de «2got: No le abras» y «Mamá está escribiendo…»)
 - `web/index.html`: página que carga la versión web; espera el motor comprimido (`gzip -9 index.wasm`)
 
 ## Pruebas
